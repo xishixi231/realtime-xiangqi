@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>即时象棋 RTS · AI 竞技场</title>
+<title>即时象棋 · 对局与办赛</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
   :root{
@@ -17,8 +17,6 @@
     background-attachment:fixed;
   }
   #app{max-width:1120px;margin:0 auto;padding:16px 18px 28px;}
-  header{display:flex;align-items:baseline;gap:12px;margin:4px 0 14px;flex-wrap:wrap}
-  header h1{font-size:19px;margin:0;letter-spacing:.5px;font-weight:700}
   header h1 em{font-style:normal;color:var(--gold);font-weight:600;font-size:13px;margin-left:6px;letter-spacing:1px}
   header .tips{margin-left:auto;font-size:12px;color:var(--sub)}
   #layout{display:grid;grid-template-columns:minmax(0,660px) minmax(340px,1fr);gap:18px;align-items:start}
@@ -111,15 +109,74 @@
     header .tips{display:none}
     .sliders{grid-template-columns:1fr}
   }
+  [hidden]{display:none!important}
+  #top{display:flex;align-items:center;gap:8px;padding:0 max(16px,calc(50% - 542px));height:58px;
+    background:#fffdf8;border-bottom:1px solid #dfd5c2}
+  #top strong{letter-spacing:2px;font-size:19px;margin-right:16px}
+  #top a{font-size:14px;padding:9px 15px;border-radius:9px;color:#625648;text-decoration:none}
+  #top a[aria-current=true]{background:#f6e6d8;color:#9c3026;font-weight:700}
+  #service{margin-left:auto;font-size:12px;color:#537062}
+  #play{display:block;width:100%;height:calc(100dvh - 58px);border:0}
+  #panel{min-width:0}
+  #boardCard{position:sticky;top:10px}
+  #layout{grid-template-columns:minmax(0,1fr) minmax(402px,40%)}
+  #app{padding-top:12px}
+  .titleRow{justify-content:space-between;font-size:14px;margin-bottom:10px}
+  .titleRow small{color:#786a59}
+  .botRow{grid-template-columns:auto minmax(0,1fr) minmax(0,1.15fr)}
+  .botRow b{font-size:15px}
+  .botRow select{min-width:0}
+  #panel button{padding:6px 10px;font-size:12.5px}
+  button:disabled{opacity:.48;cursor:default}
+  .setupRow,#editor,#custom,#counts,details{margin-top:10px;font-size:12px}
+  #seed,textarea{border:1px solid #ded3bd;border-radius:7px;padding:6px;background:white;color:inherit}
+  #seed{width:105px}
+  #counts{white-space:pre-line}
+  #counts,#lineup,#pending{line-height:1.7;color:#805425;overflow-wrap:anywhere}
+  #editor{border-top:1px dashed var(--line);padding-top:10px}
+  #editor .row{margin-top:7px}
+  #editor summary,.tuning summary{cursor:pointer}
+  .tuning{border-top:1px solid var(--line);padding-top:10px}
+  .tuning .sliders,.tuning .row{margin-top:10px}
+  .tuning input{width:65px;border:1px solid #ded3bd;border-radius:6px;padding:5px;color:inherit}
+  .tuning .sliders label{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px}
+  textarea{width:100%;resize:vertical;margin-top:8px}
+  #probe{min-height:19px}
+  #boardCard.editing{outline:2px solid var(--gold)}
+  @media(min-width:901px){.sliders{grid-template-columns:1fr 1fr}#boardCard{max-width:calc((100dvh - 106px)*.90 + 24px);margin:0 auto;width:100%}}
+  @media(max-width:900px){
+    #layout{grid-template-columns:minmax(0,1fr)}
+    #boardCard{position:relative;top:0}
+    #app{max-width:680px;padding:10px}
+    #top{padding:0 10px;gap:4px} #top strong{font-size:15px;margin:0}
+    #top a{font-size:13px;padding:8px}
+    #service{display:none} #renew{margin-left:auto;font-size:11px;padding:5px}
+    .sliders{grid-template-columns:1fr 1fr}
+  }
 </style>
 </head>
 <body>
+<!-- shell -->
+<nav id="top">
+  <strong>即时象棋</strong>
+  <a href="#game" id="gameTab">对局与调试</a>
+  <a href="#desk" id="deskTab">办赛台</a>
+  <span id="service">离线模式</span>
+  <button hidden id="renew">刷新选手与规则</button>
+</nav>
+<section hidden id="deskPanel">
+  <!-- desk -->
+  <div class="card sect" style="max-width:540px;margin:10vh auto">
+    <h2>启动本机办赛台</h2>
+    <p>请双击项目目录的「办赛台.bat」，在打开的同一页面切换对局与办赛。计时期间请保持服务窗口开启。</p>
+    <a href="http://127.0.0.1:17386/#desk">服务已启动，进入办赛台 →</a>
+  </div>
+</section>
+<script defer src="ui/shell.js"></script>
+<!-- service -->
+<!-- end shell -->
+<!-- game -->
 <div id="app">
-  <header>
-    <h1>即时象棋 RTS <em>v8 · 竞技场</em></h1>
-    <div class="tips">无回合 · 指令排队 · 兵种差异 · 移动免疫 · 确定性模拟</div>
-  </header>
-
   <div id="layout">
     <div id="boardCard" class="card">
       <canvas id="cv"></canvas>
@@ -145,17 +202,83 @@
         <div class="row" style="margin-top:10px">
           <button class="primary" id="btnNew">新开一局</button>
           <button id="btnPause">暂停</button>
-          <button id="btnClean">清空队列</button>
+          <button id="step">单步 40 ms</button>
+          <button id="second">+1 秒</button>
+          <button id="btnClean">清队列</button>
         </div>
         <div class="bondRow" id="bondBar"></div>
+        <div class="row" style="margin-top:9px;justify-content:space-between">
+          <span class="hintline" style="margin:0" id="activeRules"></span>
+          <label class="chk" title="取消勾选后，无吃子时限和整局上限均不再判和"><input id="autoDraw" type="checkbox" checked>自动判和</label>
+        </div>
+        <div class="hintline" id="drawOff" hidden>已关闭和棋，双方僵持时对局会一直继续。</div>
+        <div class="hintline" id="probe">悬停棋子可查看可走步数、冷却和等待原因。</div>
       </div>
 
       <div class="card sect">
+        <div class="row titleRow"><b>对阵选手</b><button id="swap">红黑互换 ⇄</button></div>
         <div class="botRow">
-          <span>红方</span><select id="botR"></select>
-          <span>黑方</span><select id="botB"></select>
+          <b style="color:var(--red)">红</b>
+          <select aria-label="红方赛季" id="groupR"></select><select aria-label="红方选手" id="botR"></select>
+          <b style="color:var(--black)">黑</b>
+          <select aria-label="黑方赛季" id="groupB"></select><select aria-label="黑方选手" id="botB"></select>
         </div>
+        <div class="hintline" id="lineup"></div>
+        <div id="assistRow" class="hintline" hidden>
+          <label class="chk"><input type="checkbox" id="activePlay">积极出招</label>
+          不规则对抗 · 双方 AI 优先近身攻将，停手 4 秒后补招
+        </div>
+      </div>
+      <div class="card sect">
+        <div class="row titleRow"><b>开局设置</b><small>进入摆棋会重置棋盘 · 不计入排名</small></div>
+        <div class="row setupRow">
+          <select aria-label="开局模式" id="mode">
+            <option value="normal">正常对局</option>
+            <option value="jitter">种子抖动</option>
+            <option value="custom">不规则对抗</option>
+          </select>
+          <select aria-label="抖动档位" id="profile" hidden>
+            <option value="">固定规则</option><option value="train">训练档</option><option value="exam">正式档</option>
+          </select>
+          <label>种子 <input id="seed" required type="number" min="0" max="4294967295" value="1"></label>
+          <button id="randomSeed">随机</button>
+        </div>
+        <div id="custom" hidden>
+          <div class="hintline">预设从标准阵型加子。自由摆棋可继续叠加，支持撤销。</div>
+          <div class="row">
+            <button id="edit">编辑阵型</button><button id="redCars">红方四车</button>
+            <button id="blackCars">黑方四车</button><button id="horses">双方四马</button>
+          </div>
+          <div id="editor" hidden>
+            <div class="row">
+              <select id="brushSide" aria-label="摆棋阵营"><option value="r">红方</option><option value="b">黑方</option></select>
+              <select id="brush" aria-label="摆棋兵种"></select>
+              <button id="erase">橡皮擦</button><button id="undo">撤销</button>
+            </div>
+            <div class="hintline">点击棋盘放置或替换，右键删除。将帅各一位，可在己方九宫内移位。</div>
+            <div id="counts"></div>
+            <div class="row">
+              <button id="standard">标准阵型</button><button id="clear">仅留将帅</button>
+              <button id="mirror">交换阵营</button>
+            </div>
+            <details>
+              <summary>阵型代码 · 导入 / 导出</summary>
+              <textarea rows="3" id="code" aria-label="阵型 JSON"></textarea>
+              <div class="row"><button id="export">生成并选中</button><button id="import">导入阵型</button></div>
+            </details>
+          </div>
+        </div>
+        <div id="pending" class="hintline" role="status"></div>
+        <div class="row" style="margin-top:9px"><button class="primary" id="apply">按设置开局</button>
+          <label class="chk"><input id="pausedStart" type="checkbox">开局暂停</label>
+          <button id="resetRules">恢复默认规则</button>
+        </div>
+      </div>
+      <div class="card sect">
+        <div class="row titleRow"><b>实时调参</b><small>双方共用，拖动滑块即时生效</small></div>
         <div class="row" style="margin-top:9px">
+          <label class="chk"><input type="checkbox" id="clash">对撞刹停</label>
+          <label class="chk"><input type="checkbox" id="free" checked>车免并发</label>
           <label class="chk"><input type="checkbox" id="chkIntercept" checked><span>边对撞</span></label>
           <label class="chk"><input type="checkbox" id="chkSmooth" checked><span>平滑移动</span></label>
           <label class="chk"><input type="checkbox" id="chkEase" checked><span>缓动</span></label>
@@ -171,33 +294,48 @@
             <option value="earlier">先到者胜（冲锋）</option>
           </select>
         </div>
-      </div>
-
-      <div class="card sect">
-        <div class="sliders">
+        <div class="sliders" style="margin-top:12px">
           <div class="sl"><label>每格用时 <span id="vMove">5.0s</span></label>
-            <input type="range" id="rngMove" min="500" max="12000" step="250" value="5000"></div>
+            <input type="range" id="rngMove" min="500" max="12000" step="1" value="5000"></div>
           <div class="sl"><label>冷却比例 <span id="vCD">0.80</span></label>
-            <input type="range" id="rngCD" min="0.1" max="1.6" step="0.05" value="0.8"></div>
+            <input type="range" id="rngCD" min="0.1" max="1.6" step="0.01" value="0.8"></div>
           <div class="sl"><label>并发上限 / 阵营 <span id="vMax">3</span></label>
             <input type="range" id="rngMax" min="1" max="6" step="1" value="3"></div>
           <div class="sl"><label>炮装填(炮位) <span id="vRel">3.0s</span></label>
-            <input type="range" id="rngRel" min="1000" max="8000" step="250" value="3000"></div>
+            <input type="range" id="rngRel" min="500" max="8000" step="1" value="3000"></div>
+          <div class="sl"><label>弹速 · 格/秒 <span id="vShot"></span></label>
+            <input type="range" id="rngShot" min="0.1" max="10" step="0.01" value="2.5"></div>
+          <div class="sl"><label>补象上限 <span id="vEle"></span></label>
+            <input type="range" id="rngEle" min="0" max="12" step="1" value="4"></div>
           <div class="sl"><label>AI 出招间隔 <span id="vAI">1.0s</span></label>
-            <input type="range" id="rngAI" min="200" max="4000" step="100" value="1000"></div>
+            <input type="range" id="rngAI" min="100" max="4000" step="100" value="1000"></div>
           <div class="sl"><label>演算倍速 <span id="vFast">1×</span></label>
-            <input type="range" id="rngFast" min="0" max="5" step="1" value="0"></div>
+            <input type="range" id="rngFast" min="0" max="7" step="1" value="2"></div>
         </div>
+        <details class="tuning">
+          <summary>高级调试 · 计时与兵种倍率</summary>
+          <div class="sliders">
+            <label>无吃子判定 / 秒<input type="number" id="drawMs" min="1" max="3600" required></label>
+            <label>整局上限 / 秒<input type="number" id="maxMs" min="1" max="7200" required></label>
+            <label>补象延迟 / 秒<input type="number" id="eSpawnMs" min="1" max="600" required></label>
+            <label>合并窗口 / ms<input type="number" id="mergeWindow" min="0" max="10000" required></label>
+          </div>
+          <div class="row">
+            <select aria-label="调试兵种" id="unit"></select>
+            <label>耗时 × <input id="spd" type="number" min="0.1" max="10" step="0.01" required></label>
+            <label>冷却 × <input id="cd" type="number" min="0.1" max="10" step="0.01" required></label>
+          </div>
+          <div class="hintline">修改后按回车或移开焦点。倍率对双方新动作生效，九宫羁绊仍会改变实际倍率。</div>
+        </details>
       </div>
 
+      <div class="card sect"><div class="ttl">对局日志</div><div id="log"></div></div>
       <div class="card sect">
         <div class="ttl">兵种特性 <em>倍率越小 = 移动越快 / 冷却越短</em></div>
         <div class="tbl" id="typeTbl"></div>
       </div>
 
-      <div class="card sect">
-        <div id="log"></div>
-      </div>
+
 
       <div class="legend">
         <kbd>左键</kbd> 选子 / 下令 &nbsp; <kbd>Shift</kbd> 追加 &nbsp; <kbd>右键</kbd> 撤销队列<br>
@@ -282,10 +420,13 @@ Arena.start({ red:'mybot', black:'greedy', seed:1,
 <!-- 外挂机器人：自己在 globalThis.XQ_BOTS 上登记，由 ui/app.js 搬进引擎的 BOTS 表。
      放在 app.js 之前，否则启动时下拉框已经填完了。 -->
 <script src="bots/baseline/hunter.js"></script>
-<!-- 参赛作品：node arena/tools/webbots.js 生成，把 bots/submissions/ 里的 bot.js 内联进来 -->
+<!-- 参赛作品：node arena/tools/webbots.js 生成，从本机读取封存作品与陪练 -->
 <script src="bots/submissions-web.js"></script>
 <script src="ui/audio.js"></script>
 <script src="ui/render.js"></script>
+<script src="runner/jitter.js"></script>
+<script src="ui/lab.js"></script>
 <script src="ui/app.js"></script>
+<!-- end game -->
 </body>
 </html>

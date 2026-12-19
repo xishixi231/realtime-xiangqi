@@ -1,5 +1,6 @@
 'use strict'
-const $ = (id) => document.getElementById(id)
+const desk = document.getElementById('deskPanel').shadowRoot
+const $ = (id) => desk.getElementById(id)
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';')
 const labels = ['选手管理', '比赛与排名', '赛制与规则', '赛季归档', '操作记录']
@@ -211,7 +212,7 @@ function render() {
       heading(
         '比赛与排名',
         '赛季 ' + s + ' · ' + stage + ' · 吃将胜 +3，子力胜 +1，和棋 0，负 −1',
-        btn('watch', '打开观战页') + btn('results', '赛果目录'),
+        btn('watch', '回到棋盘') + btn('results', '赛果目录'),
       ) +
       (h && (waiting || state.extraReport)
         ? panel(
@@ -294,7 +295,7 @@ function render() {
       '</pre>'
   if ($('search'))
     $('search').oninput = () =>
-      document
+      desk
         .querySelectorAll('[data-player]')
         .forEach(
           (el) =>
@@ -307,6 +308,7 @@ async function refresh() {
   try {
     const s = await api('state')
     connected = true
+    document.getElementById('service').textContent = '赛季 ' + s.season + (s.job ? ' · 任务进行中' : ' · 在线')
     $('status').textContent = '● 本地服务在线'
     $('notice').textContent = s.job
       ? s.job==='distribute'||s.job==='resend'?'正在准备并核对中场资料，点击查看进度 →':'任务进行中，点击查看进度 →'
@@ -338,7 +340,7 @@ async function refresh() {
       $('log').textContent = s.log
       $('log').scrollTop = $('log').scrollHeight
     }
-    document.querySelectorAll('[data-end]').forEach((el) => {
+    desk.querySelectorAll('[data-end]').forEach((el) => {
       const t = Math.ceil((new Date(el.dataset.end) - Date.now()) / 1000)
       el.textContent =
         t <= 0
@@ -347,6 +349,7 @@ async function refresh() {
     })
   } catch (e) {
     connected = false
+    document.getElementById('service').textContent = '服务已断开'
     $('status').textContent = '服务已断开'
     $('notice').textContent =
       '无法读取状态，请重新打开办赛台。计时收卷需要服务在线。'
@@ -376,11 +379,12 @@ function ask(title, body, yes, fn) {
     }
   }
 }
-document.onclick = async (e) => {
+desk.addEventListener('click', async (e) => {
   const el = e.target.closest('[data-op]')
   if (!el) return
   const { op, name } = el.dataset
   const currentSeason = state?.season
+  if (op === 'watch') return location.hash = 'game'
   if (op === 'cancel') return $('modal').close()
   if (!connected || op === 'ok') return
   if (
@@ -416,7 +420,6 @@ document.onclick = async (e) => {
       [
         'reports',
         'extraResults',
-        'watch',
         'archives',
         'results',
         'folder',
@@ -539,6 +542,6 @@ document.onclick = async (e) => {
   } catch (e) {
     toast(e.message)
   }
-}
+})
 refresh()
 setInterval(refresh, 1500)

@@ -157,6 +157,7 @@ const CONFIG = {
   queueMode:false,
   timeScale:1,
   aiGap:    1000,
+  autoDraw: true,
   drawMs:   90000,
   maxMs:    600000,
   bondESpd: 0.70,      // 将/对象羁绊：象在九宫时的移速倍率（1 星基准值）
@@ -219,7 +220,40 @@ function logMsg(msg, cls) {
 function warn(msg) { logMsg(msg, 'w'); hook('warn', msg); }
 
 /* ================================ 开局 =================================== */
-function newGame() {
+function standardSetup() {
+  const pieces = [];
+  const put = (side, type, x, y) => pieces.push({ side, type, x, y, star: 1 });
+  ['R','H','E','A','K','A','E','H','R'].forEach((t, x) => put('b', t, x, 0));
+  put('b','C',1,2); put('b','C',7,2);
+  [0,2,4,6,8].forEach(x => put('b','S',x,3));
+  ['R','H','E','A','K','A','E','H','R'].forEach((t, x) => put('r', t, x, 9));
+  put('r','C',1,7); put('r','C',7,7);
+  [0,2,4,6,8].forEach(x => put('r','S',x,6));
+
+  return pieces;
+}
+
+function validateSetup(pieces) {
+  if (!Array.isArray(pieces) || pieces.length > COLS * ROWS) throw Error('棋子列表无效');
+  const used = new Set(), kings = { r: 0, b: 0 };
+  for (const { side, type, x, y, star = 1 } of pieces) {
+    if ((side !== 'r' && side !== 'b') || typeof type !== 'string' || !Object.hasOwn(TYPE, type))
+      throw Error('未知阵营或兵种');
+    if (!Number.isInteger(x) || !Number.isInteger(y) || !inB(x, y) || used.has(K(x, y)))
+      throw Error('棋子重叠或超出棋盘');
+    if (!Number.isInteger(star) || star < 1 || star > (type === 'E' ? MAX_STAR : 1))
+      throw Error('仅象可设置 1 至 3 星');
+    if (type === 'K') {
+      if (!inPalace(side, x, y)) throw Error('将帅须在己方九宫内');
+      kings[side]++;
+    }
+    used.add(K(x, y));
+  }
+  if (kings.r !== 1 || kings.b !== 1) throw Error('双方各需要一位将帅');
+}
+
+function newGame(setup = standardSetup()) {
+  validateSetup(setup);
   G.t = 0; G.running = true; G.over = null; G.seq = 1;
   G.pieces = []; G.byId = new Map(); G.occ = new Map();
   G.events = []; G.shots = []; G.fx = [];
@@ -231,26 +265,21 @@ function newGame() {
   G.botErrors = [];
   G.spawnT = { r: [0, 0], b: [0, 0] };
 
-  const put = (side, type, x, y) => {
+  const put = (side, type, x, y, star = 1) => {
     const p = {
       id: G.nextId++, side, type, x, y,
       alive: true, queue: [], moving: null,
       cdStart: -1e9, cdEnd: -1e9,
       ammo: type === 'C', reload: 0, busyShot: false,
       waitSince: -1,
-      star: 1,
+      star,
       home: { x, y },        // 象位 / 兵的出生点：补象与复活都靠它
       deadAt: -1,            // 阵亡时刻（兵用来算复活倒计时）
       revives: 0             // 已经复活过几次（决定下次的等待时长）
     };
     G.pieces.push(p); G.byId.set(p.id, p); G.occ.set(K(x, y), p.id);
   };
-  ['R','H','E','A','K','A','E','H','R'].forEach((t, x) => put('b', t, x, 0));
-  put('b','C',1,2); put('b','C',7,2);
-  [0,2,4,6,8].forEach(x => put('b','S',x,3));
-  ['R','H','E','A','K','A','E','H','R'].forEach((t, x) => put('r', t, x, 9));
-  put('r','C',1,7); put('r','C',7,7);
-  [0,2,4,6,8].forEach(x => put('r','S',x,6));
+  for (const p of setup) put(p.side, p.type, p.x, p.y, p.star);
 
   G.log.length = 0;
   logMsg('开新局。移动中的棋子不可被吃——只有静止的棋子可被吃，冷却期是唯一破绽。', 'k');
@@ -317,6 +346,7 @@ function calcBonds(side) {
     if (!p.alive || p.side !== side || p.moving) continue;
     if (!(p.type in on)) continue;
     if (inPalace(side, p.x, p.y)) {
+      if (p.type === 'R' && !CONFIG.bondRFree) continue;
       on[p.type] = true;
       /* 记下九宫里象的最高星级：羁绊强度随星级走 */
       if (p.type === 'E' && p.star > on.EStar) on.EStar = p.star;
@@ -347,7 +377,7 @@ function effType(type, side) {
 
 /* 「车·免并发」：这只车此刻能不能不占名额（要看它出发时在不在九宫） */
 function freeMover(p) {
-  if (!p || p.type !== 'R') return false;
+  if (!CONFIG.bondRFree || !p || p.type !== 'R') return false;
   const b = p.moving ? p.moving.from : p;
   if (!inPalace(p.side, b.x, b.y)) return false;
   return bonds(p.side).R;
@@ -1205,7 +1235,11 @@ function makeApi(side) {
     dist(a, b) { return Math.abs(a.x - b.x) + Math.abs(a.y - b.y); },
     /* 机器人私有随机流（确定性，且不污染引擎） */
     rnd() { return localRnd(side); },
-    cfg: CONFIG
+    // 老作品用这两个数值推算终局，且常把 0 当作默认时限。
+    // 不判和时仅在机器人视图中移开截止时间，保留面板中的真实设置。
+    cfg: CONFIG.autoDraw ? CONFIG : {
+      ...CONFIG, drawMs: 2147483647, maxMs: 2147483647
+    }
   };
 }
 
@@ -1238,7 +1272,7 @@ function runBots() {
     for (const o of orders) {
       if (!o) continue;
       const p = G.byId.get(o.id);
-      if (!p) continue;
+      if (!p || p.side !== side) continue;
       if (command(p, o.x, o.y, !!o.append, true)) accepted = true;
     }
     recordBotTurn(side, accepted ? 'accepted' : orders.length ? 'rejected' : 'empty');
@@ -1353,6 +1387,7 @@ function simulate(dt) {
   runBots();
   if (G.fx.length > 80) G.fx = G.fx.filter(f => G.t - f.t0 < f.dur);
 
+  if (!CONFIG.autoDraw) return;
   if (G.t - G.lastCapT > CONFIG.drawMs) endGame(null, `连续 ${CONFIG.drawMs / 1000} 秒无吃子`);
   else if (G.t >= CONFIG.maxMs) endGame(null, `达到 ${CONFIG.maxMs / 1000} 秒对局上限`);
 }
@@ -1371,7 +1406,7 @@ return {
   Arena, G, T, CONFIG, TYPE, VALUE, NAME,
   HOOKS, setHooks, simulate, logMsg, warn,
   PADS, COLS, ROWS, TILE, SIM_STEP, PIECE_R, MARGIN, CW, CH, BW, BH,
-  newGame, seedRng, setSideBot, registerBot, BOTS,
+  standardSetup, validateSetup, newGame, seedRng, setSideBot, registerBot, BOTS,
   calcBonds, effType, bonds, PADS, freeMover, findShield,
   BOND_TYPES, BOND_NAME,
   eStep, eCross, ePath, canMerge, MAX_STAR, E_HOME,

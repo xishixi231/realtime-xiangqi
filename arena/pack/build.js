@@ -35,6 +35,8 @@ const CODE = [
   'ui/render.js',
   'ui/audio.js',
   'ui/app.js',
+  'ui/lab.js',
+  'ui/shell.js',
   'replay/player.js',
   'replay/viewer.html',
   'docs/RULES.md',
@@ -44,6 +46,7 @@ const CODE = [
   'runner/env.js',
   'runner/sandbox.js',
   'runner/api.js',
+  'runner/jitter.js',
   'runner/match.js',
   'runner/spar.js',
   'runner/tourney.js',
@@ -94,7 +97,8 @@ function stripAudio(out) {
     const f = path.join(out, rel);
     if (!fs.existsSync(f)) continue;
     const before = fs.readFileSync(f, "utf8");
-    let t = before;
+    let t = before.replace(/<!-- shell -->[\s\S]*?<!-- end shell -->/, '')
+      .replace('<script src="bots/submissions-web.js"></script>', '');
     t = t.replace(/[ \t]*<script src="[^"]*ui\/audio\.js"><\/script>\r?\n/g, "");
     t = t.replace(/[ \t]*<script>document\.addEventListener\("pointerdown"[^\n]*XiangqiAudio[^\n]*<\/script>\r?\n/g, "");
     t = t.replace(/[ \t]*<label class="chk"><input type="checkbox" id="chkSound"[^\n]*<\/label>\r?\n/g, "");

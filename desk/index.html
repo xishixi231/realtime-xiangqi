@@ -1,17 +1,12 @@
-<!doctype html>
-<html lang="zh-CN">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>棋局 · 办赛台</title>
-    <style>
+<style>
       [hidden] {
         display: none !important;
       }
       * {
         box-sizing: border-box;
       }
-      body {
+      :host {
+        display:block; min-height:calc(100dvh - 59px);
         margin: 0;
         background: #f6f6f2;
         color: #20332f;
@@ -38,7 +33,7 @@
         flex-wrap: wrap;
       }
       header > div {
-        min-height: 76px;
+        min-height: 58px;
       }
       strong {
         font-size: 19px;
@@ -55,7 +50,7 @@
         background: #fff7eb;
       }
       nav {
-        margin-left: 32px;
+        margin-left: 0;
         gap: 3px;
       }
       .push {
@@ -434,11 +429,10 @@
         border-radius: 9px;
       }
     </style>
-  </head>
-  <body>
+
     <header>
       <div>
-        <i>棋</i><strong>即时象棋</strong>
+
         <nav id="nav"></nav>
         <span class="push" id="status">连接中…</span>
       </div>
@@ -449,6 +443,3 @@
     </main>
     <dialog id="modal"></dialog>
     <div hidden id="toast"></div>
-    <script src="/app.js"></script>
-  </body>
-</html>

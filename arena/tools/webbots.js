@@ -1,133 +1,78 @@
 #!/usr/bin/env node
-/* ============================================================================
-   把参赛作品打包成浏览器能加载的一个文件
-   ----------------------------------------------------------------------------
-   node arena/tools/webbots.js
-
-   背景：
-     · 选手的 bot.js 写的是 `module.exports = fn`，那是 Node 的加载方式，
-       浏览器里直接 <script> 会因为 module 未定义而挂掉。
-     · 页面是 file:// 打开的，fetch 本地文件被 CORS 挡死，所以不能运行时去读源码。
-
-   做法：把每份源码原样塞进一个 JS 字符串表，生成
-   `arena/bots/submissions-web.js`，由一个 <script> 标签加载。
-   加载时用 `new Function('module','exports',src)` 跑一遍，取出 module.exports，
-   再挂到 globalThis.XQ_BOTS 上——和 bots/baseline/hunter.js 走的是同一条路。
-
-   为什么不用沙箱：这只是给你自己看棋用。选手代码在这里是**直接跑在主线程**的，
-   死循环会卡住页面。要严谨评测请用 runner/cli.js（那边有 vm 超时）。
-   ========================================================================== */
+/* 办赛服务按需生成。直接运行则写出可供 file:// 使用的本机副本。
+   选手源码只在选择时实例化，绝不能将此文件放入发卷包或公开发布包。 */
 'use strict';
 const fs = require('fs');
 const path = require('path');
+const arena = path.resolve(__dirname, '..');
+const root = path.dirname(arena);
+const archive = path.join(root, '归档', '赛季归档');
+const output = path.join(arena, 'bots', 'submissions-web.js');
 
-const ARENA = path.resolve(__dirname, '..');
-const SUBS = path.join(ARENA, 'bots', 'submissions');
-/* 正在参赛的人还在 参赛/<名字>/ 里，没封存就不会出现在 submissions。
-   只扫 submissions 的后果：新赛季开赛时下拉框里全是上一季的人，新选手一个都看不到。 */
-const CONTEST = path.join(ARENA, '..', '参赛');
-const SPAR = path.join(ARENA, 'bots', 'sparring');
-const OUT = path.join(ARENA, 'bots', 'submissions-web.js');
-
-function main(opt) {
-  opt = opt || {};
-  const official = opt.officialEntries ? new Set() : opt.officialNames ? new Set(opt.officialNames.map(n => n.toLowerCase())) : null;
-  const listDirs = p => (fs.existsSync(p)
-    ? fs.readdirSync(p, { withFileTypes: true })
-        .filter(e => e.isDirectory() && !e.name.startsWith('.'))
-        .map(e => e.name).sort((a, b) => a.localeCompare(b, 'zh'))
-    : []);
-
-  /* 两个来源：参赛/ 里正在写的（本季），submissions 里封过的（含历届）。
-     同名以 参赛/ 为准——那是选手最新的代码。 */
-  const entries = [];
-  const seen = new Set();
-  const live = [];
-
-  for (const name of listDirs(CONTEST)) {
-    if (official) continue;
-    const file = path.join(CONTEST, name, 'bots', 'submissions', name, 'bot.js');
-    if (!fs.existsSync(file)) continue;
-    entries.push({ name, src: fs.readFileSync(file, 'utf8'), live: true });
-    seen.add(name.toLowerCase());
-    live.push(name);
-  }
-
-  for (const { name, source } of opt.officialEntries || []) {
-    entries.push({ name, src: source, live: true });
-    seen.add(name.toLowerCase());
-  }
-
-  const archived = [];
-  for (const name of listDirs(SUBS)) {
-    if (official && !official.has(name.toLowerCase())) continue;
-    const file = path.join(SUBS, name, 'bot.js');
-    if (!fs.existsSync(file)) continue;
-    /* 同名（不分大小写）= 就是 参赛/ 里那个人已经封存的那份，跳过。
-       历史作品靠改名保留（hy4@2026-10），不能靠这里加后缀——
-       加后缀会把"新写的那份"标成"上季的"，之前就是这么错的。 */
-    if (seen.has(name.toLowerCase())) continue;
-    entries.push({ name, src: fs.readFileSync(file, 'utf8'), live: !!official });
-    archived.push(name);
-  }
-
-  /* 陪练（上赛季冠军之类）也放进来，观战页里能直接选来看 */
-  if (fs.existsSync(SPAR)) {
-    for (const f of fs.readdirSync(SPAR)) {
-      if (!f.endsWith('.js')) continue;
-      const nm = f.replace(/\.js$/, '');
-      entries.push({ name: nm + '（陪练）', src: fs.readFileSync(path.join(SPAR, f), 'utf8') });
-    }
-  }
-
-  const body = entries.map(e =>
-    '    ' + JSON.stringify(e.name) + ': ' + JSON.stringify(e.src)
-  ).join(',\n');
-
-  const js = `/* 自动生成，别手改：node arena/tools/webbots.js
-   把 bots/submissions/ 下的作品搬进浏览器。生成了 ${entries.length} 份。 */
-(function () {
-  'use strict';
-  var root = (typeof globalThis !== 'undefined') ? globalThis : window;
-  var SRC = {
-${body}
-  };
-  var bots = root.XQ_BOTS = root.XQ_BOTS || {};
-  var labels = root.XQ_BOT_LABELS = root.XQ_BOT_LABELS || {};
-  for (var name in SRC) {
-    try {
-      var m = { exports: {} };
-      /* 选手的 module.exports 是工厂函数：({side}) => ({interval, onTurn}) */
-      new Function('module', 'exports', SRC[name])(m, m.exports);
-      var factory = m.exports;
-      if (typeof factory !== 'function') throw new Error('module.exports 不是函数');
-      /* 回合异常统一由引擎记录，避免把异常记作空指令。 */
-      bots[name] = factory;
-      labels[name] = name + '（参赛）';
-    } catch (e) {
-      console.error('[submissions-web] 载入失败：' + name + ' — ' + (e && e.message));
-    }
-  }
-})();
-`;
-
-  fs.writeFileSync(OUT, js, 'utf8');
-  console.log('');
-  console.log('  已写入 arena/bots/submissions-web.js（' + entries.length + ' 份）');
-  console.log('');
-  console.log(official ? '  正式参赛 ' + (opt.officialEntries?.length ?? archived.length) + ' 份（已通过封存校验和冒烟检查）' : '  在赛 ' + live.length + ' 份（参赛/ 里，还没封存也算）');
-  for (const e of entries) {
-    if (e.live) console.log('    · ' + e.name.padEnd(16) + (e.src.length / 1024).toFixed(1) + ' KB');
-  }
-  console.log('');
-  console.log('  历史 ' + (official ? 0 : archived.length) + ' 份（bots/submissions/ 里封过的）');
-  for (const e of entries) {
-    if (!e.live) console.log('    · ' + e.name.padEnd(16) + (e.src.length / 1024).toFixed(1) + ' KB');
-  }
-  console.log('');
-  console.log('  刷新 arena/index.html，红黑下拉框里就能选到它们。');
-  console.log('');
+function dirs(dir) {
+  return !fs.existsSync(dir) ? [] : fs.readdirSync(dir, { withFileTypes: true })
+    .filter(d => d.isDirectory() && !d.name.startsWith('.'))
+    .map(d => d.name).sort((a, b) => a.localeCompare(b, 'zh', { numeric: true }));
 }
 
-if (require.main === module) main();
-module.exports = { main };
+function collect(opt = {}) {
+  const entries = [];
+  const current = fs.existsSync(path.join(arena, 'season.js')) ? require('../season').number : 1;
+  const group = n => '赛季' + n;
+  const add = (stage, name, src, id = stage + '/' + name) => {
+    if (['__proto__','constructor','random','greedy','heuristic','hunter'].includes(id)) id = stage + '/' + name;
+    entries.push({ stage, name, id, src });
+  };
+  function scan(dir, stage, sealed, active = false) {
+    for (const name of dirs(dir)) {
+      const file = path.join(dir, name, sealed ? '.sealed' : '', 'bot.js');
+      if (fs.existsSync(file)) add(stage, name, fs.readFileSync(file, 'utf8'), active ? name : undefined);
+      else if (active && opt.live) {
+        const live = path.join(dir, name, 'bots', 'submissions', name, 'bot.js');
+        if (fs.existsSync(live)) add('在写稿', name, fs.readFileSync(live, 'utf8'));
+      }
+    }
+  }
+  const active = group(current) + ' · 当前封存';
+  if (opt.officialEntries) {
+    for (const { name, source } of opt.officialEntries) add(active, name, source, name);
+  } else if (opt.officialNames) {
+    for (const name of opt.officialNames)
+      add(active, name, fs.readFileSync(path.join(arena, 'bots', 'submissions', name, 'bot.js'), 'utf8'), name);
+  } else scan(path.join(root, '参赛'), active, true, true);
+
+  for (const season of dirs(archive).filter(n => /^赛季\d+$/.test(n)).reverse()) {
+    const base = path.join(archive, season);
+    const frozen = path.join(base, 'frozen');
+    scan(fs.existsSync(path.join(frozen, 'bots')) ? path.join(frozen, 'bots') : frozen, season, false);
+    for (const stage of ['完赛', '上半场', '上半场加测'])
+      scan(path.join(base, stage, '参赛'), season + ' · ' + stage, true);
+  }
+  // 公开历史仅供调试。与主办方的本地赛季、发卷目录和正式名单隔离。
+  const history = path.join(root, 'history');
+  for (const season of dirs(history).filter(n => /^S[0-9]+$/.test(n)).reverse()) {
+    scan(path.join(history, season, 'bots'), '公开赛季 ' + season, false);
+  }
+  const spar = path.join(arena, 'bots', 'sparring');
+  if (fs.existsSync(spar)) for (const file of fs.readdirSync(spar)) {
+    if (!file.endsWith('.js')) continue;
+    const name = path.basename(file, '.js');
+    add('陪练', name, fs.readFileSync(path.join(spar, file), 'utf8'), name + '（陪练）');
+  }
+  return entries;
+}
+
+function bundle(entries) {
+  const index = entries.map(({ id, stage, name }) => ({ id, stage, name }));
+  const body = entries.map(({ id, src }) => JSON.stringify(id) + ': ' + JSON.stringify(src));
+  return '/* 本机观战副本，由 arena/tools/webbots.js 生成 */\n' +
+    'globalThis.XQ_ROSTER = ' + JSON.stringify(index) + ';\n' +
+    'globalThis.XQ_SOURCES = {\n' + body.join(',\n') + '\n};\n';
+}
+function main(opt = {}) {
+  const entries = collect(opt);
+  fs.writeFileSync(output, bundle(entries));
+  console.log('已更新本机观战名单，共 ' + entries.length + ' 份作品（含陪练）');
+}
+if (require.main === module) main({ live: process.argv.includes('--live') });
+module.exports = { main, collect, bundle };

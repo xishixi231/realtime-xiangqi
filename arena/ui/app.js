@@ -36,7 +36,13 @@ for (const k in (root.XQ_BOTS || {})) {
 const { draw, setupCanvas, toGrid, cv } = R;
 
 const $ = id => document.getElementById(id);
-let lastBotWait = '';
+let lastBotWait = '', lab;
+function restart() {
+  acc = 0;
+  lastTs = performance.now();
+  if (lab) lab.start();
+  else newGame();
+}
 
 /* ------------------------------- 钩子接线 -------------------------------- */
 /* 引擎只管模拟，界面表现全靠这几个回调。批量对战时不装钩子 → 零开销。 */
@@ -93,6 +99,7 @@ cv.addEventListener('contextmenu', e => {
   e.preventDefault();
   const g = toGrid(e);
   if (!g) return;
+  if (lab?.editing) return lab.paint(g, true);
   const p = pickAt(g.x, g.y);
   if (p && p.queue.length) {
     p.queue.length = 0;
@@ -104,6 +111,7 @@ cv.addEventListener('click', e => {
   if (G.over) return;
   const g = toGrid(e);
   if (!g) { G.sel = null; return; }
+  if (lab?.editing) return lab.paint(g);
   const p = pickAt(g.x, g.y);
   const append = e.shiftKey || CONFIG.queueMode;
 
@@ -123,12 +131,13 @@ cv.addEventListener('click', e => {
 });
 
 document.addEventListener('keydown', e => {
+  if ($('app')?.hidden) return;
   const tag = (e.target.tagName || '').toUpperCase();
   if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
   if (e.code === 'Space') { e.preventDefault(); togglePause(); }
   else if (e.key === 'Escape') G.sel = null;
   else if (e.key === 'c' || e.key === 'C') cleanQueues();
-  else if (e.key === 'n' || e.key === 'N') newGame();
+  else if (e.key === 'n' || e.key === 'N') restart();
 });
 
 function cleanQueues() {
@@ -138,7 +147,7 @@ function cleanQueues() {
 }
 
 function togglePause() {
-  if (G.over) return;
+  if (G.over || lab?.editing) return;
   G.running = !G.running;
   syncUI();
 }
@@ -173,10 +182,12 @@ function frame(ts) {
 
 /* 每帧都在变的两个读数：计时 + 并发/存活数。渲染层只管画画，数字归界面层。 */
 function hudTick() {
-  const secs = (G.t / 1000).toFixed(1) + 's';
+  const secs = (G.t / 1000).toFixed(G.running ? 1 : 2) + 's';
   const el = $('stT');
   if (el && el.textContent !== secs) el.textContent = secs;
   syncCounters();
+  renderBonds();
+  lab?.probe();
   syncMatchStatus();
 }
 
@@ -221,7 +232,8 @@ function syncMatchStatus() {
   const st = $('stState');
   if (!st) return;
   let status;
-  if (G.over) status = G.over === 'draw' ? '和棋' : `${sideName(G.over)}胜`;
+  if (lab?.editing) status = '摆棋中';
+  else if (G.over) status = G.over === 'draw' ? '和棋' : `${sideName(G.over)}胜`;
   else if (!G.running) status = '已暂停';
   else {
     status = '进行中';
@@ -246,12 +258,13 @@ function syncUI() {
   syncMatchStatus();
   const bp = $('btnPause'); if (bp) bp.textContent = G.running ? '暂停' : '继续';
   const setv = (id, v) => { const el = $(id); if (el) el.textContent = v; };
-  setv('vMove', (CONFIG.moveMs / 1000).toFixed(1) + 's');
+  setv('vMove', (CONFIG.moveMs / 1000).toFixed(3) + 's');
   setv('vCD', CONFIG.cdRatio.toFixed(2));
   setv('vMax', CONFIG.maxMov);
-  setv('vRel', (CONFIG.reloadMs / 1000).toFixed(1) + 's');
+  setv('vRel', (CONFIG.reloadMs / 1000).toFixed(3) + 's');
   setv('vAI', (CONFIG.aiGap / 1000).toFixed(1) + 's');
   setv('vFast', CONFIG.timeScale + '×');
+  if (lab) return lab.sync();
   const br = $('botR'), bb = $('botB');
   if (br && br.value !== (SIDE_BOT_NAME.r || '')) br.value = SIDE_BOT_NAME.r || '';
   if (bb && bb.value !== (SIDE_BOT_NAME.b || '')) bb.value = SIDE_BOT_NAME.b || '';
@@ -260,9 +273,17 @@ function syncUI() {
 const SIDE_BOT_NAME = { r: null, b: null };
 
 function uiSetBot(side, name) {
+  try {
+    if (!setSideBot(side, name || null)) throw Error('选手不存在');
+  } catch (error) {
+    X.warn('选手加载失败 ' + error.message);
+    syncUI();
+    return;
+  }
+  G.sel = null;
   SIDE_BOT_NAME[side] = name || null;
-  setSideBot(side, name || null);
   if (name) {
+    lab?.prepareBot(side);
     X.logMsg(`${sideName(side)}方 交由机器人「${name}」接管`, 'g');
     G.nextTurn[side] = G.t + 300;
   } else {
@@ -302,10 +323,12 @@ function renderTypeTable() {
 /* --------------------------------- 启动 ---------------------------------- */
 function boot() {
   setupCanvas();
-  fillBotSelect($('botR'));
-  fillBotSelect($('botB'));
-  if ($('botR')) $('botR').value = '';
-  if ($('botB')) $('botB').value = 'heuristic';
+  if (root.createMatchLab) {
+    lab = root.createMatchLab(X, SIDE_BOT_NAME, BOT_LABEL, uiSetBot, syncUI, renderTypeTable);
+  } else {
+    fillBotSelect($('botR'));
+    fillBotSelect($('botB'));
+  }
   SIDE_BOT_NAME.r = null;
   SIDE_BOT_NAME.b = 'heuristic';
   G.bots.b = BOTS.heuristic({ side: 'b', interval: CONFIG.aiGap });
@@ -313,12 +336,12 @@ function boot() {
   $('botR').addEventListener('change', e => uiSetBot('r', e.target.value));
   $('botB').addEventListener('change', e => uiSetBot('b', e.target.value));
 
-  $('btnNew').addEventListener('click', newGame);
+  $('btnNew').addEventListener('click', restart);
   $('btnPause').addEventListener('click', togglePause);
   $('btnClean').addEventListener('click', cleanQueues);
-  $('ovBtn').addEventListener('click', newGame);
+  $('ovBtn').addEventListener('click', restart);
 
-  $('chkIntercept').addEventListener('change', e => { CONFIG.intercept = e.target.checked; });
+  if (!lab) $('chkIntercept').addEventListener('change', e => { CONFIG.intercept = e.target.checked; });
   $('chkSmooth').addEventListener('change', e => { CONFIG.smooth = e.target.checked; });
   $('chkEase').addEventListener('change', e => { CONFIG.ease = e.target.checked; });
   $('chkQueue').addEventListener('change', e => { CONFIG.queueMode = e.target.checked; });
@@ -343,19 +366,23 @@ function boot() {
   $('rngRel').addEventListener('input', e => { CONFIG.reloadMs = +e.target.value; syncUI(); });
   $('rngAI').addEventListener('input', e => {
     CONFIG.aiGap = +e.target.value;
+    lab?.forceGap();
     for (const s of ['r', 'b']) if (G.bots[s]) G.bots[s].interval = CONFIG.aiGap;
     syncUI();
   });
   $('rngFast').addEventListener('input', e => {
-    CONFIG.timeScale = [1, 2, 4, 8, 16, 32][+e.target.value];
+    CONFIG.timeScale = [0.25, 0.5, 1, 2, 4, 8, 16, 32][+e.target.value];
     syncUI();
   });
 
+  window.addEventListener('message', e => {
+    if (e.source === window.parent && e.data === 'pause-game' && G.running) togglePause();
+  });
   window.addEventListener('error', ev => X.logMsg('脚本错误：' + ev.message, 'k'));
 
   renderTypeTable();
   seedRng(1);
-  newGame();
+  restart();
 
   /* URL 参数：?auto=1 双方挂 AI 观战；?warm=30000 直接快进 30 秒 */
   if (typeof location !== 'undefined' && location.search) {
@@ -378,7 +405,7 @@ function boot() {
   requestAnimationFrame(frame);
 }
 
-root.XiangqiApp = { boot, syncUI, uiSetBot, togglePause, cleanQueues, SIDE_BOT_NAME };
+root.XiangqiApp = { boot, restart, syncUI, uiSetBot, togglePause, cleanQueues, SIDE_BOT_NAME };
 
 if (typeof document !== 'undefined') {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

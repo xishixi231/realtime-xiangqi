@@ -14,26 +14,7 @@
 
 const TYPES = ['R', 'H', 'C', 'E', 'A', 'K', 'S'];
 
-/** mulberry32 —— 与引擎、沙箱预置同款，三处必须一致 */
-function mulberry32(seed) {
-  let s = seed >>> 0;
-  return function () {
-    s = (s + 0x6D2B79F5) >>> 0;
-    let t = s;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-function fnv1a(str) {
-  let h = 2166136261 >>> 0;
-  for (let i = 0; i < str.length; i++) {
-    h ^= str.charCodeAt(i);
-    h = Math.imul(h, 16777619) >>> 0;
-  }
-  return h >>> 0;
-}
+const { mulberry32, fnv1a } = require('./jitter');
 
 /**
  * 从当前局面构造某个阵营的只读视图（纯数据，可 JSON 化）。

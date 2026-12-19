@@ -331,6 +331,11 @@ function snapshot(next, plan) {
     delete require.cache[require.resolve('../arena/tools/halftime-start')]
     cached = null
     require('../arena/pack/make-prompt').sync(true)
+    try {
+      require('../arena/tools/webbots').main({ live: false })
+    } catch (e) {
+      append('离线名单未更新，请运行 node arena/tools/webbots.js。' + e.message)
+    }
     append('已进入赛季 ' + number)
   }
 }
@@ -517,16 +522,35 @@ const server = http.createServer(async (req, res) => {
   }
   try {
     check(req.headers.host === host)
-    if (req.url === '/' || req.url === '/app.js') {
-      res.setHeader(
-        'Content-Type',
-        req.url === '/'
-          ? 'text/html; charset=utf-8'
-          : 'text/javascript; charset=utf-8',
-      )
-      return res.end(
-        read(__dirname + (req.url === '/' ? '/index.html' : '/app.js')),
-      )
+    if (req.method === 'GET') {
+      const url = req.url.split('?')[0]
+      if (url === '/favicon.ico') return res.writeHead(204).end()
+      if (url === '/' || url === '/arena/index.html' || url === '/play') {
+        res.setHeader('Content-Type', 'text/html; charset=utf-8')
+        const page = read('arena/index.html')
+        // 选手代码只能在独立的无源沙箱内运行。办赛 API 继续严格校验 Origin。
+        if (url === '/play') {
+          res.setHeader('Content-Security-Policy',
+            "sandbox allow-scripts; default-src 'none'; script-src " + origin +
+            " 'unsafe-eval'; style-src 'unsafe-inline'; frame-ancestors 'self'; base-uri 'none'")
+          const entries = require('../arena/tools/webbots').collect()
+          const data = JSON.stringify(entries).replaceAll('<', '\\u003c')
+          return res.end(page.replace(/<!-- shell -->[\s\S]*?<!-- end shell -->/, '')
+            .replace('<script src="bots/submissions-web.js"></script>',
+              () => '<script type="application/json" id="roster">' + data + '</script>'))
+        }
+        return res.end(page.replace('src="ui/shell.js"', 'src="/ui/shell.js"').replace(/<!-- game -->[\s\S]*?<!-- end game -->/,
+          '<iframe title="对局与调试" id="play" sandbox="allow-scripts"></iframe>')
+          .replace('<!-- desk -->', () => '<template shadowrootmode="open">' + read('desk/index.html') + '</template>')
+          .replace('<!-- service -->', '<script defer src="/app.js"></script>'))
+      }
+      if (url === '/app.js' || [
+        '/ui/shell.js', '/ui/audio.js', '/ui/render.js', '/ui/app.js', '/ui/lab.js',
+        '/engine/xiangqi.js', '/runner/jitter.js', '/bots/baseline/hunter.js',
+      ].includes(url)) {
+        res.setHeader('Content-Type', 'text/javascript; charset=utf-8')
+        return res.end(read((url === '/app.js' ? 'desk' : 'arena') + url))
+      }
     }
     check(
       req.url === '/api' &&
@@ -574,7 +598,7 @@ const server = http.createServer(async (req, res) => {
       open('参赛/' + b.name)
       return json({})
     }
-    if (['archives', 'results', 'watch', 'extraResults'].includes(b.op)) {
+    if (['archives', 'results', 'extraResults'].includes(b.op)) {
       if (b.op === 'archives')
         fs.mkdirSync('归档/赛季归档', { recursive: true })
       open(
@@ -582,7 +606,6 @@ const server = http.createServer(async (req, res) => {
           extraResults: extraResult(),
           archives: '归档/赛季归档',
           results: 'arena/results',
-          watch: 'arena/index.html',
         }[b.op],
       )
       return json({})
@@ -631,7 +654,7 @@ server.on('error', (e) => {
     fetch(origin)
       .then((r) => r.text())
       .then((t) => {
-        check(t.includes('<title>棋局 · 办赛台</title>'), '端口被其他程序占用')
+        check(t.includes('<title>即时象棋 · 对局与办赛</title>'), '端口被其他程序占用')
         launch()
       })
       .catch((e) => {
