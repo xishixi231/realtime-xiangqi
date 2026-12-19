@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>回放 · 即时象棋 RTS</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  :root{
+    --ink:#2f2a24; --sub:#8a7b66; --line:#e9e0cf; --paper:#fffdf8;
+    --red:#b23a2e; --black:#2b2b30; --gold:#b98b45; --blue:#3a6fb0;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; color:var(--ink);
+    font-family:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    background:radial-gradient(1200px 800px at 18% -12%,#fffaf0 0%,#f5eee0 45%,#ece3d2 100%);
+    background-attachment:fixed;
+  }
+  #app{max-width:1120px;margin:0 auto;padding:14px 18px 24px;}
+  header{display:flex;align-items:baseline;gap:12px;margin:2px 0 12px;flex-wrap:wrap}
+  header h1{font-size:18px;margin:0;letter-spacing:.5px;font-weight:700}
+  header h1 em{font-style:normal;color:var(--gold);font-weight:600;font-size:12.5px;margin-left:6px;letter-spacing:1px}
+  header .tips{margin-left:auto;font-size:12px;color:var(--sub)}
+  #layout{display:grid;grid-template-columns:minmax(0,660px) minmax(300px,1fr);gap:16px;align-items:start}
+  .card{background:var(--paper);border:1px solid var(--line);border-radius:14px;
+        box-shadow:0 1px 2px rgba(90,70,40,.05),0 8px 24px -18px rgba(90,70,40,.35);}
+  #boardCard{padding:12px;position:relative;overflow:hidden}
+  canvas{display:block;width:100%;height:auto;border-radius:8px}
+  #panel{display:flex;flex-direction:column;gap:12px}
+  .sect{padding:12px 13px}
+  .who{display:flex;flex-direction:column;gap:7px;font-size:13px}
+  .who>div{display:flex;align-items:center;gap:8px}
+  .dot{width:10px;height:10px;border-radius:50%;display:inline-block;flex:0 0 auto}
+  .dot.r{background:var(--red)} .dot.b{background:var(--black)}
+  .who b{font-weight:650}
+  .who .k{font-size:11px;color:var(--sub);border:1px solid var(--line);border-radius:999px;padding:1px 7px}
+  .statRow{display:flex;gap:7px;flex-wrap:wrap;font-size:12.5px}
+  .stat{display:flex;align-items:center;gap:6px;background:#faf6ec;border:1px solid var(--line);
+        border-radius:999px;padding:4px 10px;color:var(--sub)}
+  .stat b{color:var(--ink);font-variant-numeric:tabular-nums}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  button{font:inherit;font-size:13px;padding:7px 12px;border-radius:9px;cursor:pointer;
+         border:1px solid #ded3bd;background:#fff;color:var(--ink);transition:.15s}
+  button:hover{background:#fbf7ee;border-color:#cdbfa3}
+  button:active{transform:translateY(1px)}
+  button.primary{background:linear-gradient(180deg,#c14a3c,#a8342a);border-color:#96301f;color:#fff}
+  button:disabled{opacity:.45;cursor:default}
+  input[type=range]{width:100%;accent-color:#b23a2e;height:18px}
+  .clock{font-variant-numeric:tabular-nums;font-size:22px;font-weight:700;letter-spacing:.5px}
+  .clock span{font-size:12px;color:var(--sub);font-weight:400;margin-left:6px}
+  #result{font-size:13px;color:var(--sub);min-height:18px}
+  #result b{color:var(--ink);font-size:15px}
+  .log{height:132px;overflow:auto;font-family:ui-monospace,Menlo,Consolas,monospace;
+       font-size:11.5px;line-height:1.65;color:#4a4034;background:#faf6ec;border:1px solid var(--line);
+       border-radius:9px;padding:8px 10px}
+  .log div{white-space:pre-wrap;word-break:break-word}
+  .log .g{color:#2b7a4b}.log .w{color:#a8641c}.log .k{color:#96301f}
+  #drop{position:fixed;inset:0;display:none;place-items:center;background:rgba(60,45,25,.55);
+        color:#fff;font-size:16px;z-index:9}
+  #drop.on{display:grid}
+  .muted{color:var(--sub);font-size:12px}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>即时象棋 RTS <em>回放</em></h1>
+    <div class="tips">把 <code>.json</code> 回放文件拖进页面即可切换　·　空白键 播放/暂停</div>
+  </header>
+
+  <div id="layout">
+    <div id="boardCard" class="card"><canvas id="cv"></canvas></div>
+
+    <div id="panel">
+      <div class="sect card">
+        <div class="who">
+          <div><i class="dot r"></i><b id="nameR">红方</b><span class="k" id="kindR"></span></div>
+          <div><i class="dot b"></i><b id="nameB">黑方</b><span class="k" id="kindB"></span></div>
+        </div>
+        <div style="height:8px"></div>
+        <div class="statRow">
+          <div class="stat">种子 <b id="stSeed">-</b></div>
+          <div class="stat">红 <b id="stR">-</b></div>
+          <div class="stat">黑 <b id="stB">-</b></div>
+          <div class="stat">指令 <b id="stOrders">-</b></div>
+        </div>
+      </div>
+
+      <div class="sect card">
+        <div class="clock"><span id="tNow">0.0</span>s <span id="tAll">/ 0.0s</span></div>
+        <div style="height:8px"></div>
+        <input id="seek" type="range" min="0" max="1000" value="0">
+        <div style="height:10px"></div>
+        <div class="row">
+          <button id="btnPlay" class="primary">播放</button>
+          <button id="btnBack">⟲ 重播</button>
+          <button id="btnStep">+1s</button>
+          <button id="btnOpen">打开…</button>
+          <input id="fileOpen" type="file" accept=".json,application/json" style="display:none">
+          <select id="speed" style="font:inherit;font-size:12.5px;padding:6px 8px;border-radius:8px;border:1px solid #ded3bd;background:#fff;color:var(--ink)">
+            <option value="0.5">0.5×</option>
+            <option value="1" selected>1×</option>
+            <option value="2">2×</option>
+            <option value="4">4×</option>
+            <option value="8">8×</option>
+            <option value="16">16×</option>
+          </select>
+        </div>
+        <div style="height:8px"></div>
+        <div id="result"></div>
+      </div>
+
+      <div class="sect card">
+        <div class="muted" style="margin-bottom:6px">对局日志</div>
+        <div class="log" id="log"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="drop">松开以载入回放</div>
+
+<script src="../engine/xiangqi.js"></script>
+<script src="../ui/audio.js"></script>
+<script src="../ui/render.js"></script>
+<script src="player.js"></script>
+<script>document.addEventListener("pointerdown",function(){ if(window.XiangqiAudio) XiangqiAudio.unlock(); },{once:true});</script>
+<script>
+(function () {
+  'use strict';
+  const X = window.Xiangqi, R = window.XiangqiRender, RP = window.XiangqiReplay;
+  const $ = id => document.getElementById(id);
+
+  X.CONFIG.verbose = true;
+  /* 回放时不要引擎的机器人调度，全部指令来自文件 */
+  X.setHooks({
+    log(rec) {
+      const el = $('log');
+      const d = document.createElement('div');
+      d.textContent = '[' + (rec.t / 1000).toFixed(1).padStart(5, ' ') + 's] ' + rec.msg;
+      if (rec.cls) d.className = rec.cls;
+      el.appendChild(d);
+      while (el.childElementCount > 200) el.removeChild(el.firstChild);
+      el.scrollTop = el.scrollHeight;
+    },
+    reset() { $('log').textContent = ''; }
+  });
+
+  let player = null;
+  let playing = false;
+  let speed = 1;
+  let last = 0;
+
+  function fmt(ms) { return (ms / 1000).toFixed(1); }
+
+  function setNames(rep) {
+    const r = rep.red || {}, b = rep.black || {};
+    $('nameR').textContent = r.name || '红方';
+    $('nameB').textContent = b.name || '黑方';
+    $('kindR').textContent = r.kind === 'builtin' ? '内置' : '沙箱';
+    $('kindB').textContent = b.kind === 'builtin' ? '内置' : '沙箱';
+    $('stSeed').textContent = rep.seed;
+    $('tAll').textContent = '/ ' + fmt(rep.result ? rep.result.t : 0) + 's';
+  }
+
+  function setResult(rep) {
+    const r = (rep && rep.result) || {};
+    const el = $('result');
+    if (!r.winner) { el.textContent = ''; return; }
+    const who = r.winner === 'draw' ? '和棋' : (r.winner === 'r' ? '红方胜' : '黑方胜');
+    const why = { king: '吃将', material: '子力裁决', draw: '判和' }[r.reason] || r.reason;
+    el.innerHTML = '<b>' + who + '</b>　' + why + '　' + fmt(r.t) + 's';
+  }
+
+  function updateHUD() {
+    if (!player) return;
+    const s = player.status();
+    $('tNow').textContent = fmt(s.t);
+    $('stR').textContent = s.alive.r;
+    $('stB').textContent = s.alive.b;
+    $('stOrders').textContent = s.orders + '/' + (player.replay.orders || []).length;
+    const dur = player.replay.result ? player.replay.result.t : 1;
+    $('seek').value = dur ? Math.min(1000, Math.round(s.t / dur * 1000)) : 0;
+    if (s.over) {
+      playing = false;
+      $('btnPlay').textContent = '播放';
+      setResult(player.replay);
+    }
+  }
+
+  function load(rep) {
+    player = RP.create(rep, { verbose: true });
+    $('log').textContent = '';
+    setNames(rep);
+    setResult(null);
+    playing = false;
+    $('btnPlay').textContent = '播放';
+    player.draw();
+    updateHUD();
+    document.title = '回放 · ' + ((rep.red || {}).name || '?') + ' vs ' + ((rep.black || {}).name || '?');
+  }
+
+  function frame(ts) {
+    const dt = Math.min(200, ts - last || 16);
+    last = ts;
+    if (player) {
+      if (playing) {
+        player.step(dt * speed);
+        updateHUD();
+        if (player.over) { playing = false; $('btnPlay').textContent = '播放'; }
+      }
+      /* 每帧都重绘：暂停时也要重绘，否则窗口 resize（setupCanvas 会清空画布）
+         之后画面就再也不回来了。棋盘有离屏缓存，重绘成本很低。 */
+      player.draw();
+    }
+    requestAnimationFrame(frame);
+  }
+
+  /* -------------------------------- 交互 -------------------------------- */
+  $('btnPlay').onclick = () => {
+    if (!player) return;
+    if (player.over) { player.seekTo(0); $('log').textContent = ''; }
+    playing = !playing;
+    $('btnPlay').textContent = playing ? '暂停' : '播放';
+    last = performance.now();
+  };
+  $('btnBack').onclick = () => {
+    if (!player) return;
+    $('log').textContent = '';
+    player.seekTo(0);
+    player.draw(); updateHUD();
+    $('result').textContent = '';
+    playing = false; $('btnPlay').textContent = '播放';
+  };
+  $('btnStep').onclick = () => {
+    if (!player) return;
+    player.step(1000);
+    player.draw(); updateHUD();
+  };
+  $('speed').onchange = e => { speed = +e.target.value; };
+  $('btnOpen').onclick = () => $('fileOpen').click();
+  $('fileOpen').onchange = e => {
+    const f = e.target.files && e.target.files[0];
+    if (!f) return;
+    const fr = new FileReader();
+    fr.onload = () => { try { load(JSON.parse(fr.result)); } catch (err) { alert('回放格式不对：' + err.message); } };
+    fr.readAsText(f);
+  };
+  $('seek').oninput = e => {
+    if (!player) return;
+    const dur = player.replay.result ? player.replay.result.t : 0;
+    $('log').textContent = '';
+    player.seekTo(dur * (+e.target.value) / 1000);
+    player.draw(); updateHUD();
+  };
+  document.addEventListener('keydown', e => {
+    if (e.code === 'Space') { e.preventDefault(); $('btnPlay').click(); }
+    else if (e.key === 'ArrowRight') $('btnStep').click();
+    else if (e.key === 'r' || e.key === 'R') $('btnBack').click();
+  });
+
+  /* 拖放载入 */
+  const drop = $('drop');
+  window.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('on'); });
+  window.addEventListener('dragleave', e => { if (e.target === drop) drop.classList.remove('on'); });
+  window.addEventListener('drop', e => {
+    e.preventDefault(); drop.classList.remove('on');
+    const f = e.dataTransfer.files && e.dataTransfer.files[0];
+    if (!f) return;
+    const fr = new FileReader();
+    fr.onload = () => { try { load(JSON.parse(fr.result)); } catch (err) { alert('回放格式不对：' + err.message); } };
+    fr.readAsText(f);
+  });
+
+  /* -------------------------------- 启动 -------------------------------- */
+  requestAnimationFrame(frame);
+  window.__viewer = {
+    load,
+    /** 测试用：不依赖拖放 */
+    loadUrl(url) { return fetch(url).then(r => r.json()).then(load); }
+  };
+
+  /* ?replay=xxx.json 直接载入；?t=60000 载入后跳到第 60 秒（截图/分享用） */
+  const qs = new URLSearchParams(location.search);
+  if (qs.get('replay')) {
+    window.__viewer.loadUrl(qs.get('replay')).then(() => {
+      const t = +qs.get('t') || 0;
+      if (t > 0 && player) { player.seekTo(t); player.draw(); updateHUD(); }
+    }).catch(err => { console.warn('回放载入失败:', err.message); });
+  }
+})();
+</script>
+</body>
+</html>

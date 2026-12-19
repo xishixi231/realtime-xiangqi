@@ -1,0 +1,454 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>棋局 · 办赛台</title>
+    <style>
+      [hidden] {
+        display: none !important;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #f6f6f2;
+        color: #20332f;
+        font:
+          15px/1.65 'Microsoft YaHei',
+          sans-serif;
+      }
+      header {
+        background: #fff;
+        border-bottom: 1px solid #e2e5df;
+      }
+      header > div,
+      main {
+        width: min(1120px, 93%);
+        margin: auto;
+      }
+      header > div,
+      .row,
+      nav,
+      .tabs {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      header > div {
+        min-height: 76px;
+      }
+      strong {
+        font-size: 19px;
+        letter-spacing: 1px;
+      }
+      i {
+        font: bold 25px/35px SimSun;
+        color: #a9422a;
+        border: 3px double;
+        border-radius: 50%;
+        text-align: center;
+        width: 41px;
+        height: 41px;
+        background: #fff7eb;
+      }
+      nav {
+        margin-left: 32px;
+        gap: 3px;
+      }
+      .push {
+        margin-left: auto;
+      }
+      button,
+      input,
+      textarea {
+        font: inherit;
+        border-radius: 9px;
+        padding: 9px 16px;
+        border: 1px solid #d6ded9;
+        color: inherit;
+        background: white;
+      }
+      button {
+        cursor: pointer;
+        font-weight: 600;
+        font-size: 14px;
+        transition: 0.15s;
+      }
+      button:hover:not(:disabled) {
+        background: #e8f1eb;
+        border-color: #6e9489;
+      }
+      button:disabled {
+        opacity: 0.43;
+        cursor: default;
+      }
+      nav button,
+      .flat {
+        background: transparent;
+        border-color: transparent;
+        color: #61706c;
+      }
+      nav .on,
+      .tag {
+        background: #e4efe9;
+        color: #17664e;
+      }
+      .primary {
+        background: #17634f;
+        color: white;
+        border-color: transparent;
+      }
+      .primary:hover:not(:disabled) {
+        background: #104939;
+      }
+      .warn {
+        color: #a04026;
+      }
+      .spread {
+        justify-content: space-between;
+      }
+      main {
+        padding: 34px 0 90px;
+      }
+      h1,
+      h2,
+      p {
+        margin: 0;
+      }
+      h1 {
+        font-size: 29px;
+      }
+      h2 {
+        font-size: 19px;
+      }
+      p,
+      small,
+      .muted {
+        color: #677670;
+        font-size: 14px;
+      }
+      section,
+      .panel {
+        margin-top: 21px;
+        background: white;
+        border: 1px solid #e0e5df;
+        border-radius: 17px;
+        overflow: hidden;
+      }
+      .pad {
+        padding: 24px;
+      }
+      .hero {
+        background: #123e35;
+        color: white;
+        position: relative;
+        padding: 30px 32px;
+        isolation: isolate;
+      }
+      .hero:after {
+        content: '帥';
+        font: bold 116px/158px SimSun;
+        position: absolute;
+        right: 5%;
+        top: 12%;
+        width: 164px;
+        text-align: center;
+        border: 9px double;
+        border-radius: 50%;
+        color: #fff2cf22;
+        transform: rotate(-15deg);
+        z-index: -1;
+      }
+      .hero:before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background:
+          linear-gradient(90deg, #123e35 45%, transparent),
+          repeating-linear-gradient(
+            0deg,
+            #ffffff15 0 1px,
+            transparent 1px 36px
+          ),
+          repeating-linear-gradient(
+            90deg,
+            #ffffff15 0 1px,
+            transparent 1px 36px
+          );
+        z-index: -2;
+      }
+      .hero h2 {
+        font-size: 25px;
+        margin: 8px 0;
+      }
+      .hero p,
+      .hero small {
+        color: #cee0d7;
+      }
+      .hero button {
+        background: #f6d599;
+        color: #40341e;
+        border: none;
+        margin-top: 20px;
+      }
+      .hero button:hover:not(:disabled) {
+        background: #ffe9bc;
+      }
+      .tag {
+        font-size: 13px;
+        padding: 4px 10px;
+        border-radius: 7px;
+        white-space: nowrap;
+      }
+      .gold {
+        background: #fff1d9;
+        color: #905b12;
+      }
+      .grey {
+        background: #eff1f0;
+        color: #576965;
+      }
+      .scroll {
+        overflow: auto;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        text-align: left;
+        font-size: 14px;
+        white-space: nowrap;
+      }
+      th,
+      td {
+        padding: 13px 24px;
+        border-top: 1px solid #edf0ec;
+      }
+      th {
+        font-weight: 500;
+        background: #f8faf7;
+        color: #65736e;
+        font-size: 13px;
+      }
+      td:last-child,
+      th:last-child {
+        text-align: right;
+      }
+      td button {
+        padding: 6px 11px;
+        margin-left: 6px;
+      }
+      tbody tr:hover {
+        background: #fafbf8;
+      }
+      .num {
+        font: 600 16px monospace;
+      }
+      .avatar {
+        display: inline-grid;
+        place-items: center;
+        background: #eef2eb;
+        color: #416853;
+        margin-right: 12px;
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        font-weight: bold;
+      }
+      .box {
+        max-width: 760px;
+      }
+      .stack > * + * {
+        margin-top: 15px;
+      }
+      input[type='number'] {
+        width: 110px;
+      }
+      textarea {
+        width: 100%;
+        resize: vertical;
+      }
+      dialog {
+        border: none;
+        border-radius: 18px;
+        width: min(530px, 94%);
+        padding: 27px;
+        color: inherit;
+      }
+      dialog::backdrop {
+        background: #112b2580;
+      }
+      pre {
+        background: #182d29;
+        color: #d1efdb;
+        padding: 18px;
+        border-radius: 12px;
+        white-space: pre-wrap;
+        overflow: auto;
+        max-height: 450px;
+        overflow-wrap: anywhere;
+      }
+      #toast {
+        position: fixed;
+        bottom: 28px;
+        left: 50%;
+        transform: translateX(-50%);
+        background: #253c35;
+        color: white;
+        border-radius: 12px;
+        padding: 12px 20px;
+        z-index: 3;
+      }
+      #notice {
+        color: #955225;
+        cursor: pointer;
+      }
+      #notice:not(:empty) {
+        padding: 12px;
+        background: #fff0d6;
+        border-radius: 10px;
+        margin-bottom: 15px;
+      }
+      #status {
+        font-size: 13px;
+        color: #227155;
+      }
+      label {
+        display: block;
+      }
+      details {
+        margin-top: 14px;
+      }
+      summary {
+        cursor: pointer;
+      }
+      a {
+        color: inherit;
+      }
+      @media (max-width: 800px) {
+        header > div {
+          padding: 13px 0;
+        }
+        nav {
+          order: 3;
+          margin: 0;
+          width: 100%;
+          overflow: auto;
+          flex-wrap: nowrap;
+        }
+        nav button {
+          white-space: nowrap;
+          padding: 8px 10px;
+        }
+        .pad,
+        .hero {
+          padding: 18px;
+        }
+        main {
+          padding-top: 18px;
+        }
+        th,
+        td {
+          padding: 10px;
+        }
+        .hero:after {
+          opacity: 0.35;
+        }
+        h1 {
+          font-size: 23px;
+        }
+        #search {
+          width: 140px;
+        }
+        .people td,
+        .people tr {
+          display: block;
+        }
+        .people th {
+          display: none;
+        }
+        .people tr {
+          padding: 12px;
+          border-top: 1px solid #eee;
+        }
+        .people td {
+          border: 0;
+          display: inline-block;
+          padding: 5px;
+        }
+        .people td:last-child {
+          display: block;
+          text-align: left;
+          white-space: normal;
+        }
+        .people button {
+          margin: 3px;
+        }
+      }
+
+      .schedule {
+        display: grid;
+        gap: 12px;
+      }
+      .schedule strong {
+        font-size: 15px;
+      }
+      .fields,
+      .modes {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+      }
+      .fields label {
+        font-size: 14px;
+        color: #55655c;
+      }
+      .fields input[type='number'] {
+        display: block;
+        width: 100%;
+        margin-top: 6px;
+      }
+      .modes label {
+        border: 1px solid #d7e2da;
+        padding: 12px;
+        border-radius: 10px;
+        cursor: pointer;
+      }
+      .modes label:has(:checked) {
+        color: #175b48;
+        background: #e6f4ed;
+        border-color: #6ba590;
+      }
+      input[type='radio'] {
+        accent-color: #17634f;
+      }
+      #stageTwo strong {
+        display: block;
+        margin-bottom: 10px;
+      }
+      #estimate {
+        padding: 10px 12px;
+        background: #f5f6f1;
+        border-radius: 9px;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div>
+        <i>棋</i><strong>即时象棋</strong>
+        <nav id="nav"></nav>
+        <span class="push" id="status">连接中…</span>
+      </div>
+    </header>
+    <main>
+      <div id="notice" data-op="tab4"></div>
+      <div id="view"></div>
+    </main>
+    <dialog id="modal"></dialog>
+    <div hidden id="toast"></div>
+    <script src="/app.js"></script>
+  </body>
+</html>

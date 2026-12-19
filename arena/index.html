@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>即时象棋 RTS · AI 竞技场</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  :root{
+    --ink:#2f2a24; --sub:#8a7b66; --line:#e9e0cf; --paper:#fffdf8;
+    --red:#b23a2e; --black:#2b2b30; --gold:#b98b45; --blue:#3a6fb0;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; color:var(--ink);
+    font-family:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    background:radial-gradient(1200px 800px at 18% -12%,#fffaf0 0%,#f5eee0 45%,#ece3d2 100%);
+    background-attachment:fixed;
+  }
+  #app{max-width:1120px;margin:0 auto;padding:16px 18px 28px;}
+  header{display:flex;align-items:baseline;gap:12px;margin:4px 0 14px;flex-wrap:wrap}
+  header h1{font-size:19px;margin:0;letter-spacing:.5px;font-weight:700}
+  header h1 em{font-style:normal;color:var(--gold);font-weight:600;font-size:13px;margin-left:6px;letter-spacing:1px}
+  header .tips{margin-left:auto;font-size:12px;color:var(--sub)}
+  #layout{display:grid;grid-template-columns:minmax(0,660px) minmax(340px,1fr);gap:18px;align-items:start}
+  .card{background:var(--paper);border:1px solid var(--line);border-radius:14px;
+        box-shadow:0 1px 2px rgba(90,70,40,.05),0 8px 24px -18px rgba(90,70,40,.35);}
+  #boardCard{padding:12px;position:relative;overflow:hidden}
+  canvas{display:block;width:100%;height:auto;border-radius:8px;touch-action:manipulation}
+  #panel{display:flex;flex-direction:column;gap:12px;}
+  .sect{padding:12px 13px;}
+  .statRow{display:flex;gap:7px;flex-wrap:wrap;font-size:13px;align-items:center}
+  .stat{display:flex;align-items:center;gap:6px;background:#faf6ec;border:1px solid var(--line);
+        border-radius:999px;padding:5px 11px;color:var(--sub)}
+  .stat b{color:var(--ink);font-variant-numeric:tabular-nums}
+  .stat.full{background:#fdf1e3;border-color:#f0d3ab;color:#a8641c}
+  .dot{width:9px;height:9px;border-radius:50%;display:inline-block}
+  .dot.r{background:var(--red)} .dot.b{background:var(--black)}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  button{
+    font:inherit;font-size:13px;padding:7px 12px;border-radius:9px;cursor:pointer;
+    border:1px solid #ded3bd;background:#fff;color:var(--ink);transition:.15s;
+  }
+  button:hover{background:#fbf7ee;border-color:#cdbfa3}
+  button:active{transform:translateY(1px)}
+  button.primary{background:linear-gradient(180deg,#c14a3c,#a8342a);border-color:#96301f;color:#fff;
+                 box-shadow:0 2px 8px -3px rgba(160,50,35,.7)}
+  button.primary:hover{background:linear-gradient(180deg,#cb5344,#b03a2e)}
+  .chk{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:#4a4034;
+       background:#faf6ec;border:1px solid var(--line);border-radius:8px;padding:5px 9px;cursor:pointer;
+       user-select:none;-webkit-user-select:none}
+  .chk input{margin:0;accent-color:#b23a2e}
+  .sliders{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px}
+  .sl{display:flex;flex-direction:column;gap:4px}
+  .sl label{font-size:12px;color:var(--sub);display:flex;justify-content:space-between}
+  .sl label span{color:var(--ink);font-variant-numeric:tabular-nums;font-weight:600}
+  input[type=range]{width:100%;accent-color:#b23a2e;height:18px}
+  select{font:inherit;font-size:12.5px;padding:6px 8px;border-radius:8px;border:1px solid #ded3bd;background:#fff;color:var(--ink)}
+  .botRow{display:grid;grid-template-columns:auto 1fr auto 1fr;gap:8px;align-items:center;font-size:12.5px;color:var(--sub)}
+  .botRow select{width:100%}
+  #log{height:150px;overflow:auto;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11.5px;
+       line-height:1.65;white-space:pre-wrap;color:#5b5044;padding:2px 2px 0}
+  #log .w{color:#b5641f}
+  #log .k{color:#b23a2e}
+  #log .g{color:#3f7a4a}
+  #log::-webkit-scrollbar{width:8px}
+  #log::-webkit-scrollbar-thumb{background:#e0d6c2;border-radius:4px}
+  .legend{font-size:11.5px;color:var(--sub);line-height:1.7;text-align:center;margin-top:8px}
+  .legend kbd{font-family:inherit;background:#f3ecdd;border:1px solid #e2d7c0;border-bottom-width:2px;
+              border-radius:5px;padding:0 5px;font-size:11px;color:#5b5044}
+  #overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+           background:rgba(253,250,243,.72);backdrop-filter:blur(3px);border-radius:14px;
+           opacity:0;pointer-events:none;transition:opacity .3s}
+  #overlay.on{opacity:1;pointer-events:auto}
+  .ovBox{text-align:center;padding:26px 34px;background:#fffdf8;border:1px solid var(--line);
+         border-radius:16px;box-shadow:0 18px 40px -24px rgba(80,60,30,.55)}
+  .ovBox h2{margin:0 0 4px;font-size:26px;letter-spacing:6px}
+  .ovBox p{margin:0 0 16px;font-size:12.5px;color:var(--sub)}
+  #toast{position:absolute;left:50%;top:14px;transform:translate(-50%,-8px);opacity:0;
+         background:rgba(45,38,30,.9);color:#fff;font-size:12.5px;padding:6px 13px;border-radius:999px;
+         pointer-events:none;transition:.25s;white-space:nowrap;z-index:5}
+  #toast.on{opacity:1;transform:translate(-50%,0)}
+  .hintline{font-size:11.5px;color:var(--sub);margin-top:8px;line-height:1.6}
+  .hintline code{background:#f3ecdd;padding:1px 4px;border-radius:4px;font-size:11px}
+  details.api{font-size:11.5px;color:var(--sub);margin-top:8px;line-height:1.6}
+  details.api summary{cursor:pointer;color:var(--ink);font-weight:600;outline:none;padding:4px 0}
+  details.api summary:hover{color:#a8622a}
+  details.api pre{
+    margin:6px 0 0;padding:10px 11px;background:#f7f2e7;border:1px solid #e2d6bd;
+    border-radius:8px;font:11px/1.65 "Cascadia Mono","Consolas",monospace;
+    color:#4a3a24;white-space:pre-wrap;word-break:break-word;max-height:340px;overflow:auto
+  }
+  details.api pre b{color:#8a5a18}
+  .ttl{font-size:12px;font-weight:600;color:var(--ink);margin-bottom:7px}
+  .ttl em{font-style:normal;font-weight:400;color:var(--sub);font-size:11px}
+  .tbl{font-size:11.5px;line-height:1.5}
+  .tbl .tr{display:grid;grid-template-columns:30px 52px 52px 1fr;gap:6px;
+    align-items:center;padding:3.5px 0;border-bottom:1px dashed #ece2cd;color:var(--sub)}
+  .tbl .tr:last-child{border-bottom:none}
+  .tbl .tr.hd{color:var(--sub);font-size:10.5px;border-bottom:1px solid #e2d6bd;padding-bottom:4px}
+  .tbl .tr b{color:var(--ink);font-size:12.5px}
+  .tbl .sk{color:#a8622a}
+  .tbl .sk.dim{color:#b8ab93}
+  .bondRow{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:9px;font-size:10.5px}
+  .bondRow span{color:var(--sub);margin-right:1px}
+  .bchip{font-style:normal;padding:1px 6px;border-radius:999px;
+    background:#f2e8d5;color:#7a5a30;border:1px solid #e2d5ba;white-space:nowrap}
+  .bchip.b{background:#e9e9ec;color:#4a4a52;border-color:#d9d9de}
+  .bchip.none{background:transparent;border-style:dashed;color:#b8ab93}
+  @media (max-width:1000px){
+    #layout{grid-template-columns:minmax(0,1fr)}
+    header .tips{display:none}
+    .sliders{grid-template-columns:1fr}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>即时象棋 RTS <em>v8 · 竞技场</em></h1>
+    <div class="tips">无回合 · 指令排队 · 兵种差异 · 移动免疫 · 确定性模拟</div>
+  </header>
+
+  <div id="layout">
+    <div id="boardCard" class="card">
+      <canvas id="cv"></canvas>
+      <div id="toast"></div>
+      <div id="overlay">
+        <div class="ovBox">
+          <h2 id="ovTitle">红方胜</h2>
+          <p id="ovSub">用时 0.0 秒</p>
+          <button class="primary" id="ovBtn">再来一局</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="panel">
+      <div class="card sect">
+        <div class="statRow">
+          <div class="stat"><i class="dot r"></i>红 <b id="stR">16</b></div>
+          <div class="stat"><i class="dot b"></i>黑 <b id="stB">16</b></div>
+          <div class="stat" id="stConc">并发 0/3</div>
+          <div class="stat">时钟 <b id="stT">0.0s</b></div>
+          <div class="stat" id="stState">进行中</div>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <button class="primary" id="btnNew">新开一局</button>
+          <button id="btnPause">暂停</button>
+          <button id="btnClean">清空队列</button>
+        </div>
+        <div class="bondRow" id="bondBar"></div>
+      </div>
+
+      <div class="card sect">
+        <div class="botRow">
+          <span>红方</span><select id="botR"></select>
+          <span>黑方</span><select id="botB"></select>
+        </div>
+        <div class="row" style="margin-top:9px">
+          <label class="chk"><input type="checkbox" id="chkIntercept" checked><span>边对撞</span></label>
+          <label class="chk"><input type="checkbox" id="chkSmooth" checked><span>平滑移动</span></label>
+          <label class="chk"><input type="checkbox" id="chkEase" checked><span>缓动</span></label>
+          <label class="chk"><input type="checkbox" id="chkQueue"><span>排队模式</span></label>
+          <label class="chk"><input type="checkbox" id="chkEta" checked><span>显示 ETA</span></label>
+          <label class="chk"><input type="checkbox" id="chkSound" checked><span>音效</span></label>
+        </div>
+        <div class="row" style="margin-top:9px">
+          <span style="font-size:12px;color:var(--sub)">对撞裁决</span>
+          <select id="selPolicy">
+            <option value="later">后到者胜（卡位）</option>
+            <option value="both">同归于尽</option>
+            <option value="earlier">先到者胜（冲锋）</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="card sect">
+        <div class="sliders">
+          <div class="sl"><label>每格用时 <span id="vMove">5.0s</span></label>
+            <input type="range" id="rngMove" min="500" max="12000" step="250" value="5000"></div>
+          <div class="sl"><label>冷却比例 <span id="vCD">0.80</span></label>
+            <input type="range" id="rngCD" min="0.1" max="1.6" step="0.05" value="0.8"></div>
+          <div class="sl"><label>并发上限 / 阵营 <span id="vMax">3</span></label>
+            <input type="range" id="rngMax" min="1" max="6" step="1" value="3"></div>
+          <div class="sl"><label>炮装填(炮位) <span id="vRel">3.0s</span></label>
+            <input type="range" id="rngRel" min="1000" max="8000" step="250" value="3000"></div>
+          <div class="sl"><label>AI 出招间隔 <span id="vAI">1.0s</span></label>
+            <input type="range" id="rngAI" min="200" max="4000" step="100" value="1000"></div>
+          <div class="sl"><label>演算倍速 <span id="vFast">1×</span></label>
+            <input type="range" id="rngFast" min="0" max="5" step="1" value="0"></div>
+        </div>
+      </div>
+
+      <div class="card sect">
+        <div class="ttl">兵种特性 <em>倍率越小 = 移动越快 / 冷却越短</em></div>
+        <div class="tbl" id="typeTbl"></div>
+      </div>
+
+      <div class="card sect">
+        <div id="log"></div>
+      </div>
+
+      <div class="legend">
+        <kbd>左键</kbd> 选子 / 下令 &nbsp; <kbd>Shift</kbd> 追加 &nbsp; <kbd>右键</kbd> 撤销队列<br>
+        <kbd>空格</kbd> 暂停 &nbsp; <kbd>Esc</kbd> 取消选择 &nbsp; <kbd>C</kbd> 清空队列 &nbsp; <kbd>N</kbd> 新局
+      </div>
+      <details class="api">
+        <summary>竞技场 API —— 怎么写一个机器人（点开）</summary>
+        <pre>// 1) 注册：factory 返回 { interval, onTurn(api) }
+Arena.register('mybot', () =&gt; ({
+  interval: 300,                       // 每 300ms 思考一次
+  onTurn(api) {                        // 返回指令数组；空数组 = 本回合不动
+    const pool = api.mine().filter(p =&gt; !p.moving &amp;&amp; !p.busy &amp;&amp; api.t &gt;= p.cdEnd);
+    const p = pool[0];
+    if (!p) return [];
+    const tg = api.legal(p.id);        // [{x, y, kind}]  kind: move | cap | fire | merge
+    if (!tg.length) return [];
+    return [{ id: p.id, x: tg[0].x, y: tg[0].y, append: false }];
+  }
+}));
+
+// 2) 开打（无头，不渲染，可用于批量跑分）
+Arena.start({ red: 'mybot', black: 'heuristic', seed: 1 });
+Arena.runToEnd(600000);
+Arena.result();    // { winner: 'r'|'b'|'draw', t, captures, alive, steps }
+
+// 3) 可调参数（全部有默认值）
+Arena.start({ red:'mybot', black:'greedy', seed:1,
+              moveMs:2000,   // 每格基准用时，越小节奏越快
+              cdRatio:0.8,   // 冷却 = 每格用时 x 该比例 x 兵种倍率
+              maxMov:3,      // 同时移动的棋子上限
+              policy:'later',// 对撞裁决：later 后到卡位 | earlier 先到 | both 同归于尽
+              intercept:true,// 是否做边对撞判定
+              drawMs:90000, maxMs:600000, aiGap:300 });
+
+// —— api 只给"看得见"的东西 ——
+// api.t              当前模拟时间(ms)
+// api.side           我方 'r' 或 'b'
+// api.pieces         全部存活棋子快照
+// api.mine() / foes()  己方 / 敌方
+// api.at(x, y)       该格上静止的棋子（移动中的子不占格，返回 null）
+// api.legal(id)      该子此刻所有合法动作
+// api.shots          空中的炮弹 {side, x, y, t1}
+// api.value(type, star)  子力价值（将 100000 / 车 900 / 炮 450 / 马 400 / 士象 200 / 兵 100
+//                    升星象按 2 星 x2.6、3 星 x6 放大）
+// api.pads(side)     该方两个炮位坐标
+// api.bonds()        当前激活的九宫羁绊 { A, E, R, H, C } → true/false
+// api.rate(type)     羁绊生效后的真实倍率 {spd, cd}（车马对调时务必用它）
+// api.rnd()          机器人私有确定性随机流，抽多少次都不影响引擎
+// api.cfg            只读参数
+
+// —— 指令 ——
+// { id, x, y, append }
+// append=false 覆盖队列；true 追加到队尾（可编程多段走位、假动作、佯攻）
+
+// —— 规则要点 ——
+// 移动中的子不可被吃、也不阻挡；只有静止的子能被吃。
+// 炮是远程单位：开火消耗 ammo；静止即装填，站在炮位（棋盘上虚线圈）装填快 3 倍。
+// 兵种倍率：车 0.55x 用时 / 马 0.45x 冷却 / 炮 0.80x / 象 1.00x / 士 1.05x / 将 1.30x / 兵 1.40x
+// 象 · 合并升星：斜走 (star+1) 格，路径上每个中间格都必须空（1 星即"塞象眼"）。
+//   两只同星同方的象走到同一格 → 合并，star+1，代价是少一只象，冷却 x2。
+//   1 星不能过河，2 星起可过河，3 星封顶。legs 的 kind 除了 move/cap/fire 还有 'merge'。
+
+// —— 将 · 九宫羁绊（"该子静止在己方九宫内"即成立）——
+// 士·替死    将受致命伤时，最近的士代死，将留在原地；每只士只能替一次
+// 象·疾行    象的每格用时 1.00x → 0.70x
+// 车·免并发  从九宫出发的车不占"同时移动 3 个"的名额
+// 马·车马对调 整方倍率互换：马变 0.55x 最快 / 车变 0.45x 冷却最短
+// 炮·直射    该方所有炮可以打直线第一个敌子，不必隔炮架（仍需 ammo），kind = 'shoot'
+// 兵：进不了己方九宫（不能后退），本轮没有兵羁绊。
+
+// 4) 命令行批量跑（不需要浏览器）
+// node arena/run.js --red heuristic --black random --games 20 --swap --json
+// 外置机器人：node arena/run.js --red ./mybot.js --black greedy
+//   mybot.js 需导出 module.exports = () =&gt; ({ interval, onTurn(api) {...} })</pre>
+      </details>
+    </div>
+  </div>
+</div>
+
+<!-- 分层加载：引擎（零 DOM）→ 渲染 → 界面。顺序不能换。 -->
+<script src="engine/xiangqi.js"></script>
+<!-- 外挂机器人：自己在 globalThis.XQ_BOTS 上登记，由 ui/app.js 搬进引擎的 BOTS 表。
+     放在 app.js 之前，否则启动时下拉框已经填完了。 -->
+<script src="bots/baseline/hunter.js"></script>
+<!-- 参赛作品：node arena/tools/webbots.js 生成，把 bots/submissions/ 里的 bot.js 内联进来 -->
+<script src="bots/submissions-web.js"></script>
+<script src="ui/audio.js"></script>
+<script src="ui/render.js"></script>
+<script src="ui/app.js"></script>
+</body>
+</html>
